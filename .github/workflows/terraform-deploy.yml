@@ -1,0 +1,61 @@
+name: DNS deploy
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'terraform/**'
+      - '.github/workflows/terraform-deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dns-samaracb-ru
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.repository == 'samaracb/iac' && github.ref == 'refs/heads/master' &&
+      github.ref_protected && vars.DNS_MIGRATED == 'true' &&
+      vars.DNS_DEPLOY_ENABLED == 'true' && vars.DNS_RUNNER != ''
+    runs-on: ${{ vars.DNS_RUNNER }}
+    environment: dns-production
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - name: Check isolated plan
+        run: python3 terraform/scripts/zone.py check
+      - name: Apply from protected master with a locked remote state
+        env:
+          DNS_DEPLOY_ENABLED: ${{ vars.DNS_DEPLOY_ENABLED }}
+          DNS_STATE_BUCKET: ${{ secrets.DNS_STATE_BUCKET }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          REGRU_USERNAME: ${{ secrets.REGRU_USERNAME }}
+          REGRU_PASSWORD: ${{ secrets.REGRU_PASSWORD }}
+          DNS_UPDATE_SOA: 'true'
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${DNS_STATE_BUCKET:?}" "${AWS_REGION:?}" "${REGRU_USERNAME:?}" "${REGRU_PASSWORD:?}"
+          test "$(aws s3api get-bucket-versioning --bucket "$DNS_STATE_BUCKET" --query Status --output text)" = Enabled
+          cp terraform/backends/s3.tf.example terraform/zones/samaracb.ru/backend_override.tf
+          python3 terraform/scripts/zone.py deploy
+      - name: Check published records and TTL on both nameservers
+        run: |
+          python3 -m venv "$RUNNER_TEMP/verify"
+          "$RUNNER_TEMP/verify/bin/pip" install --require-hashes -r terraform/scripts/requirements.txt
+          for i in {1..15}; do
+            if "$RUNNER_TEMP/verify/bin/python" terraform/scripts/verify.py regru; then exit 0; fi
+            sleep 20
+          done
+          exit 1

@@ -1,0 +1,17 @@
+$ORIGIN samaracb.ru.
+$TTL 600
+
+@                IN A     92.53.96.105
+@                IN AAAA  2a03:6f00:1::5c35:6069
+@                IN MX    10 mx1.timeweb.ru.
+@                IN MX    20 mx2.timeweb.ru.
+@                IN TXT   "v=spf1 include:_spf.timeweb.ru ~all"
+
+www              IN A     92.53.96.105
+www              IN AAAA  2a03:6f00:1::5c35:6069
+www              IN MX    10 mx1.timeweb.ru.
+www              IN MX    20 mx2.timeweb.ru.
+www              IN TXT   "v=spf1 include:_spf.timeweb.ru ~all"
+
+_dmarc           IN TXT   "v=DMARC1; p=reject"
+dkim._domainkey  IN TXT   "v=DKIM1;k=rsa;p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQChWJE97ytyu9KEv2yMY2LR7w6LHeiWa+JUt4wEBSJibGoveXSWrVCoKBdqGSTt8Hsqbz0msszfQEsxYNtQefJoWX9b2QekHuUlE+FEjUMeSZvlspwnQD54t8LEOWpWBiRJwitsCR9FWgJTTLwKgro8CRwGn2K/UYcmzVLWxo0t1wIDAQAB"

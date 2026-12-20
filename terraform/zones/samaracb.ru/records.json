@@ -1,0 +1,66 @@
+{
+  "ttl": 600,
+  "minimum_ttl": 300,
+  "sets": {
+    "A": {
+      "@": [
+        "92.53.96.105"
+      ],
+      "www": [
+        "92.53.96.105"
+      ]
+    },
+    "AAAA": {
+      "@": [
+        "2a03:6f00:1::5c35:6069"
+      ],
+      "www": [
+        "2a03:6f00:1::5c35:6069"
+      ]
+    },
+    "MX": {
+      "@": [
+        {
+          "priority": 10,
+          "servers": [
+            "mx1.timeweb.ru"
+          ]
+        },
+        {
+          "priority": 20,
+          "servers": [
+            "mx2.timeweb.ru"
+          ]
+        }
+      ],
+      "www": [
+        {
+          "priority": 10,
+          "servers": [
+            "mx1.timeweb.ru"
+          ]
+        },
+        {
+          "priority": 20,
+          "servers": [
+            "mx2.timeweb.ru"
+          ]
+        }
+      ]
+    },
+    "TXT": {
+      "@": [
+        "v=spf1 include:_spf.timeweb.ru ~all"
+      ],
+      "www": [
+        "v=spf1 include:_spf.timeweb.ru ~all"
+      ],
+      "_dmarc": [
+        "v=DMARC1; p=reject"
+      ],
+      "dkim._domainkey": [
+        "v=DKIM1;k=rsa;p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQChWJE97ytyu9KEv2yMY2LR7w6LHeiWa+JUt4wEBSJibGoveXSWrVCoKBdqGSTt8Hsqbz0msszfQEsxYNtQefJoWX9b2QekHuUlE+FEjUMeSZvlspwnQD54t8LEOWpWBiRJwitsCR9FWgJTTLwKgro8CRwGn2K/UYcmzVLWxo0t1wIDAQAB"
+      ]
+    }
+  }
+}
