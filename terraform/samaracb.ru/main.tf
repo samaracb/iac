@@ -31,7 +31,7 @@ provider "regru" {
 }
 
 module "dns" {
-  source = "../../modules/dns-zone"
+  source = "../modules/dns-zone"
 
   zone = "samaracb.ru"
   sets = jsondecode(file("${path.module}/records.json")).sets

@@ -4,10 +4,22 @@
 
 | Задача | Где смотреть |
 | --- | --- |
-| Изменить адрес, MX, TXT или время кеширования | [Описание зоны](terraform/zones/samaracb.ru/records.json) |
+| Изменить адрес, MX, TXT или время кеширования | [Описание зоны](terraform/samaracb.ru/records.json) |
 | Проверить ресурсы провайдера | [Модуль DNS](terraform/modules/dns-zone/main.tf) |
 | Сверить исходные данные | [Снимок Timeweb от 20.12.2026](snapshots/dns/samaracb.ru-2026-12-20.zone) |
 | Перенести зону и проверить публикацию | [Порядок переноса](docs/dns.md) |
+
+## Независимый запуск Terraform
+
+Каждый проект в `terraform/` имеет собственный корневой модуль, файл фиксации версий провайдеров и отдельный state. Общие модули находятся в `terraform/modules/`.
+
+[Проект DNS](terraform/samaracb.ru/) содержит конфигурацию, скрипты и шаблон хранилища для одной зоны. Изменения соседних проектов не запускают её деплой. После установки зависимостей можно проверить план только этой зоны из корня репозитория.
+
+```bash
+.venv/bin/python terraform/samaracb.ru/scripts/zone.py plan
+```
+
+Команда использует локальные реквизиты REG.RU. Для проверки без доступа к аккаунту выполните `check`, как показано ниже.
 
 ## Проверки перед PR
 
@@ -15,11 +27,11 @@
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install --require-hashes -r terraform/scripts/requirements.txt
-terraform fmt -check -recursive
-.venv/bin/python -m unittest discover -s terraform/scripts -v
-.venv/bin/python terraform/scripts/zone.py check
-.venv/bin/python terraform/scripts/verify.py snapshot
+.venv/bin/python -m pip install --require-hashes -r terraform/samaracb.ru/scripts/requirements.txt
+terraform fmt -check -recursive terraform/samaracb.ru terraform/modules/dns-zone
+.venv/bin/python -m unittest discover -s terraform/samaracb.ru/scripts -v
+.venv/bin/python terraform/samaracb.ru/scripts/zone.py check
+.venv/bin/python terraform/samaracb.ru/scripts/verify.py snapshot
 ```
 
 Если системный Python уже содержит dnspython 2.8.0, вместо установки через pip можно создать окружение командой `python3 -m venv --without-pip --system-site-packages .venv`.

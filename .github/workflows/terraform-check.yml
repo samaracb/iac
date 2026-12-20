@@ -13,6 +13,9 @@ jobs:
   terraform:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: terraform/samaracb.ru
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -21,16 +24,16 @@ jobs:
         with:
           terraform_version: 1.17.3
           terraform_wrapper: false
-      - run: terraform fmt -check -recursive
-      - run: python3 -m unittest discover -s terraform/scripts -v
+      - run: terraform fmt -check -recursive . ../modules/dns-zone
+      - run: python3 -m unittest discover -s scripts -v
       - name: Compare planned resources with records.json using a fresh local state
-        run: python3 terraform/scripts/zone.py check
+        run: python3 scripts/zone.py check
       - name: Require migration parity until the transfer is complete
         if: vars.DNS_MIGRATED != 'true'
         run: |
           python3 -m venv "$RUNNER_TEMP/verify"
-          "$RUNNER_TEMP/verify/bin/pip" install --require-hashes -r terraform/scripts/requirements.txt
-          "$RUNNER_TEMP/verify/bin/python" terraform/scripts/verify.py snapshot
+          "$RUNNER_TEMP/verify/bin/pip" install --require-hashes -r scripts/requirements.txt
+          "$RUNNER_TEMP/verify/bin/python" scripts/verify.py snapshot
 
   secrets:
     runs-on: ubuntu-24.04

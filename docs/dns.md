@@ -15,9 +15,9 @@
 После [установки зависимостей](../README.md) выполните из корня проекта команды ниже.
 
 ```bash
-.venv/bin/python terraform/scripts/verify.py timeweb
-.venv/bin/python terraform/scripts/zone.py probe
-.venv/bin/python terraform/scripts/zone.py plan
+.venv/bin/python terraform/samaracb.ru/scripts/verify.py timeweb
+.venv/bin/python terraform/samaracb.ru/scripts/zone.py probe
+.venv/bin/python terraform/samaracb.ru/scripts/zone.py plan
 ```
 
 При внешних NS [zone/nop](https://www.reg.ru/reseller/api2doc#zone_nop) и чтение записей вернули для домена `DOMAIN_IS_NOT_USE_REGRU_NSS`. В этом случае probe завершится с ненулевым кодом. Успешный план с пустым state показывает ожидаемые добавления. Возможность записи проверяется отдельно.
@@ -29,10 +29,10 @@
 3. Выполнить один локальный перенос из проверенной версии. Команды ниже меняют записи только на шаге migrate.
 
 ```bash
-.venv/bin/python terraform/scripts/zone.py probe
-.venv/bin/python terraform/scripts/zone.py migrate
-.venv/bin/python terraform/scripts/verify.py regru
-.venv/bin/python terraform/scripts/zone.py plan
+.venv/bin/python terraform/samaracb.ru/scripts/zone.py probe
+.venv/bin/python terraform/samaracb.ru/scripts/zone.py migrate
+.venv/bin/python terraform/samaracb.ru/scripts/verify.py regru
+.venv/bin/python terraform/samaracb.ru/scripts/zone.py plan
 ```
 
 Скрипт сверяет записи, импортирует совпадающие наборы по идентификатору `зона/имя` и разрешает только добавления при первичном переносе. Пример частичного набора — один из двух MX уже есть. При конфликте с парковкой или лишней записью остановиться, сверить её в кабинете и согласовать замену. При обрыве повторить probe и migrate после сверки фактического состояния. Не удалять state вручную.
@@ -52,13 +52,13 @@
 
 ```bash
 umask 077
-cp terraform/backends/s3.tf.example terraform/zones/samaracb.ru/backend_override.tf
-terraform -chdir=terraform/zones/samaracb.ru init -migrate-state -lockfile=readonly \
+cp terraform/samaracb.ru/s3.tf.example terraform/samaracb.ru/backend_override.tf
+terraform -chdir=terraform/samaracb.ru init -migrate-state -lockfile=readonly \
   -backend-config="bucket=$DNS_STATE_BUCKET" -backend-config="region=$AWS_REGION"
-terraform -chdir=terraform/zones/samaracb.ru state list
+terraform -chdir=terraform/samaracb.ru state list
 ```
 
 5. Сверить все 10 адресов ресурсов в новом state. Прекратить применение из старого локального state. В окружении `dns-production` задать переменную `AWS_REGION` и секреты `DNS_STATE_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `REGRU_USERNAME`, `REGRU_PASSWORD`. Запретить доступ из других веток.
-6. Установить переменную репозитория `DNS_DEPLOY_ENABLED=true`. Вручную запустить первый workflow из защищённой master на неизменной конфигурации и проверить пустой план. Последующие изменения Terraform в master запускают деплой автоматически. Удаления ресурсов и замены заблокированы. При ошибке отключить DNS_DEPLOY_ENABLED и сверить состояние.
+6. Установить переменную репозитория `DNS_DEPLOY_ENABLED=true`. Вручную запустить первый workflow из защищённой master на неизменной конфигурации и проверить пустой план. После этого деплой из master запускают изменения в `terraform/samaracb.ru/`, общем модуле `terraform/modules/dns-zone/` или самом workflow деплоя. Удаления ресурсов и замены заблокированы. При ошибке отключить DNS_DEPLOY_ENABLED и сверить состояние.
 
 Скрипт не публикует планы и состояние в артефактах Actions. Публичный репозиторий не содержит реквизитов облака, персональных IP и данных учётной записи.

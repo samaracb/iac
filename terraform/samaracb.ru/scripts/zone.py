@@ -14,8 +14,8 @@ from pathlib import Path
 from urllib.parse import quote_plus, urlencode
 
 ZONE = "samaracb.ru"
-ROOT = Path(__file__).resolve().parents[2]
-WORK = ROOT / "terraform/zones" / ZONE
+WORK = Path(__file__).resolve().parents[1]
+ROOT = WORK.parents[1]
 CONFIG = json.loads((WORK / "records.json").read_text())
 PRIVATE = Path.home() / ".config/samaracb/regru.json"
 STATE = Path.home() / ".local/state/samaracb/samaracb.ru.tfstate"
@@ -191,7 +191,7 @@ def run(action):
             require(os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("GITHUB_REF") == "refs/heads/master"
                     and os.getenv("GITHUB_REPOSITORY") == "samaracb/iac" and os.getenv("DNS_DEPLOY_ENABLED") == "true",
                     "Деплой разрешён только из защищённой master")
-            require((WORK / "backend_override.tf").read_bytes() == (ROOT / "terraform/backends/s3.tf.example").read_bytes(),
+            require((WORK / "backend_override.tf").read_bytes() == (WORK / "s3.tf.example").read_bytes(),
                     "Не выбран защищённый S3 backend")
             state = None
         else:

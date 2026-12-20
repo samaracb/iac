@@ -3,7 +3,8 @@ on:
   push:
     branches: [master]
     paths:
-      - 'terraform/**'
+      - 'terraform/samaracb.ru/**'
+      - 'terraform/modules/dns-zone/**'
       - '.github/workflows/terraform-deploy.yml'
   workflow_dispatch:
 
@@ -23,6 +24,9 @@ jobs:
     runs-on: ${{ vars.DNS_RUNNER }}
     environment: dns-production
     timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: terraform/samaracb.ru
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,7 +36,7 @@ jobs:
           terraform_version: 1.17.3
           terraform_wrapper: false
       - name: Check isolated plan
-        run: python3 terraform/scripts/zone.py check
+        run: python3 scripts/zone.py check
       - name: Apply from protected master with a locked remote state
         env:
           DNS_DEPLOY_ENABLED: ${{ vars.DNS_DEPLOY_ENABLED }}
@@ -48,14 +52,14 @@ jobs:
           umask 077
           : "${DNS_STATE_BUCKET:?}" "${AWS_REGION:?}" "${REGRU_USERNAME:?}" "${REGRU_PASSWORD:?}"
           test "$(aws s3api get-bucket-versioning --bucket "$DNS_STATE_BUCKET" --query Status --output text)" = Enabled
-          cp terraform/backends/s3.tf.example terraform/zones/samaracb.ru/backend_override.tf
-          python3 terraform/scripts/zone.py deploy
+          cp s3.tf.example backend_override.tf
+          python3 scripts/zone.py deploy
       - name: Check published records and TTL on both nameservers
         run: |
           python3 -m venv "$RUNNER_TEMP/verify"
-          "$RUNNER_TEMP/verify/bin/pip" install --require-hashes -r terraform/scripts/requirements.txt
+          "$RUNNER_TEMP/verify/bin/pip" install --require-hashes -r scripts/requirements.txt
           for i in {1..15}; do
-            if "$RUNNER_TEMP/verify/bin/python" terraform/scripts/verify.py regru; then exit 0; fi
+            if "$RUNNER_TEMP/verify/bin/python" scripts/verify.py regru; then exit 0; fi
             sleep 20
           done
           exit 1
