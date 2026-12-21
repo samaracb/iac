@@ -1,64 +1,70 @@
 # Перенос samaracb.ru в REG.RU
 
-## Зафиксированное состояние
+## Когда перенос завершён
 
-20 декабря 2026 года четыре сервера Timeweb вернули одинаковые 12 записей. Серийный номер SOA — `2026112201`, TTL записей — 600 секунд, отрицательного ответа — 300 секунд. На момент проверки DS у родителя отсутствовала. [Файл BIND](../snapshots/dns/samaracb.ru-2026-12-20.zone) содержит только переносимые записи. NS и SOA создаёт целевой провайдер.
+- Родительская зона `.ru` делегирует домен на `ns1.reg.ru` и `ns2.reg.ru`. Нет DS, не соответствующей новой зоне.
+- Оба NS отвечают авторитетно и отдают все 12 записей из [снимка](../snapshots/dns/samaracb.ru-2026-12-20.zone). TTL записей равен 600 секундам, отрицательных ответов — 300. Проверяются оба MX с приоритетами 10 и 20, SPF для корня и www, полный DKIM и DMARC.
+- В REG.API доступно управление зоной. Все 10 наборов записей учтены в рабочем state Terraform. Повторный полный `terraform plan -detailed-exitcode` с обновлением данных завершается с кодом 0.
+- Независимые публичные резолверы возвращают новые NS и ожидаемые A, AAAA, MX и TXT. Если ещё видны старые NS, дождаться обновления кешей и проверить повторно. Проверить HTTPS на обоих именах и работу почты.
 
-Записи для корня и www включают по одному A, AAAA и SPF, а также два MX с приоритетами 10 и 20. Ещё два TXT задают DKIM и DMARC. Два MX одного имени образуют один ресурс Terraform. Итоговый первый план для пустого state содержит 10 ресурсов.
+## До переключения
 
-## Проверки без изменения DNS
+Сверить файлы на ревью и получить отдельное согласие владельца. Проверить срок регистрации, доступность смены NS и DNSSEC. Служебные записи NS и SOA создаёт REG.RU. Не отключать старую зону минимум четверо суток после публикации нового делегирования — TTL делегирования при проверке составлял 345600 секунд.
 
-В [настройках API](https://www.reg.ru/user/account/settings/api/) задайте альтернативный пароль и разрешите исходящий IPv4 исполнителя. Ограничение относится ко всему API аккаунта. При смене адреса за NAT удалите старое разрешение. [Условия доступа REG.API](https://www.reg.ru/reseller/api2doc#common_auth).
-
-Локальный скрипт читает JSON с полями `username` и `password` из `~/.config/samaracb/regru.json`, права файла 0600. Не используйте основной пароль. Входные переменные Terraform объявлены sensitive и ephemeral. [Провайдер 1.0.2](https://github.com/sport24ru/terraform-provider-regru/blob/v1.0.2/client/client.go) пишет параметры запросов в DEBUG. Скрипт исключает переменные трассировки. Не запускайте его с диагностическим выводом окружения.
-
-После [установки зависимостей](../README.md) выполните из корня проекта команды ниже.
+Единственная зависимость для сравнения DNS — dnspython. Запускать команды из корня репозитория с Python 3.11+.
 
 ```bash
-.venv/bin/python terraform/samaracb.ru/scripts/verify.py timeweb
-.venv/bin/python terraform/samaracb.ru/scripts/zone.py probe
-.venv/bin/python terraform/samaracb.ru/scripts/zone.py plan
+zone=terraform/samaracb.ru
+python3 -m venv .venv
+.venv/bin/python -m pip install --require-hashes -r "$zone/scripts/requirements.txt"
+.venv/bin/python "$zone/scripts/verify.py" snapshot
+.venv/bin/python "$zone/scripts/verify.py" timeweb
+dig @a.dns.ripn.net samaracb.ru NS +norecurse
+dig @a.dns.ripn.net samaracb.ru DS +norecurse
 ```
 
-При внешних NS [zone/nop](https://www.reg.ru/reseller/api2doc#zone_nop) и чтение записей вернули для домена `DOMAIN_IS_NOT_USE_REGRU_NSS`. В этом случае probe завершится с ненулевым кодом. Успешный план с пустым state показывает ожидаемые добавления. Возможность записи проверяется отдельно.
+## Первичное заполнение
 
-## Первый перенос
+Использовать проверенную конфигурацию. Владелец вручную назначает оба NS REG.RU. Дождаться успешного [zone/nop](https://www.reg.ru/reseller/api2doc#zone_nop) именно для домена. До смены NS возможен ответ `DOMAIN_IS_NOT_USE_REGRU_NSS` даже при верхнеуровневом `success`.
 
-1. Получить ревью всех файлов и отдельное согласие владельца. Сверить Timeweb повторно, проверить срок регистрации, доступность изменения NS, идентификацию и отсутствие неожиданной DS в .ru. Если данные изменились, остановиться и согласовать актуальную конфигурацию.
-2. Владелец назначает `ns1.reg.ru` и `ns2.reg.ru` в кабинете. Дождаться успешного `probe` по домену.
-3. Выполнить один локальный перенос из проверенной версии. Команды ниже меняют записи только на шаге migrate.
+В [настройках API](https://www.reg.ru/user/account/settings/api/) требуется разрешённый исходящий IP и отдельный пароль. Локальный JSON с полями `username` и `password` хранить вне Git с режимом 0600. Не включать трассировку — [провайдер](https://github.com/sport24ru/terraform-provider-regru/blob/v1.0.2/client/client.go) пишет параметры запросов в DEBUG.
 
 ```bash
-.venv/bin/python terraform/samaracb.ru/scripts/zone.py probe
-.venv/bin/python terraform/samaracb.ru/scripts/zone.py migrate
-.venv/bin/python terraform/samaracb.ru/scripts/verify.py regru
-.venv/bin/python terraform/samaracb.ru/scripts/zone.py plan
-```
-
-Скрипт сверяет записи, импортирует совпадающие наборы по идентификатору `зона/имя` и разрешает только добавления при первичном переносе. Пример частичного набора — один из двух MX уже есть. При конфликте с парковкой или лишней записью остановиться, сверить её в кабинете и согласовать замену. При обрыве повторить probe и migrate после сверки фактического состояния. Не удалять state вручную.
-
-Используется временный план, `-parallelism=1` и локальный state в `~/.local/state/samaracb/samaracb.ru.tfstate`. После применения скрипт повторно читает API, отправляет [zone/update_soa](https://www.reg.ru/reseller/api2doc#zone_update_soa) с ttl и minimum_ttl из records.json и требует пустой план. Пока обновления публикуются, повторите verify для обоих NS. Отдельно проверить делегирование у родителя, HTTPS основного сайта и www, входящую и исходящую почту.
-
-При сбое в первую очередь исправить записи в REG.RU. Для возврата сохранить действующую зону и назначить `ns1.timeweb.ru`, `ns2.timeweb.ru`, `ns3.timeweb.org`, `ns4.timeweb.org`. Кеши делегирования могут обновляться дольше суток.
-
-## Автоматизация после приёмки
-
-[Проверки PR](../.github/workflows/terraform-check.yml) работают без рабочих секретов. [Деплой](../.github/workflows/terraform-deploy.yml) по умолчанию выключен. Для включения нужны следующие действия.
-
-1. Установить переменную репозитория `DNS_MIGRATED=true` после приёмки. Сравнение новых PR с историческим снимком отключится. Проверка соответствия плана текущему records.json останется.
-2. Выделить изолированный одноразовый Linux runner с постоянным исходящим IP, Python 3.11+, venv и AWS CLI. Разрешить адрес в REG.API. Указать метку в переменной `DNS_RUNNER`. Использовать исполнителя, доступного только доверенному workflow из master. Не подключать постоянный сервер с ключами к произвольным заданиям публичного репозитория.
-3. Для удалённого состояния предусмотрен [backend S3](https://developer.hashicorp.com/terraform/language/backend/s3). Подготовить закрытый bucket с запретом публичного доступа, шифрованием и версионированием. Ограничить права чтением версии bucket и списка нужного префикса, чтением и записью state и управлением его .tflock. Данные доступа передавать через защищённое окружение, не через параметры backend.
-4. На время миграции исключить другие запуски. Сохранить резервную копию локального state в закрытом каталоге. В том же рабочем каталоге, где выполнен migrate, установить переменные AWS и выполнить следующий перенос. Подтвердить копирование только после проверки источника и назначения.
-
-```bash
+set +x
 umask 077
-cp terraform/samaracb.ru/s3.tf.example terraform/samaracb.ru/backend_override.tf
-terraform -chdir=terraform/samaracb.ru init -migrate-state -lockfile=readonly \
-  -backend-config="bucket=$DNS_STATE_BUCKET" -backend-config="region=$AWS_REGION"
-terraform -chdir=terraform/samaracb.ru state list
+unset TF_LOG TF_LOG_CORE TF_LOG_PROVIDER TF_LOG_PATH
+zone=terraform/samaracb.ru
+auth="$HOME/.config/samaracb/regru.json"
+state="$HOME/.local/state/samaracb/samaracb.ru.tfstate"
+mkdir -p "$(dirname "$state")"
+export TF_VAR_regru_username="$(jq -er .username "$auth")"
+export TF_VAR_regru_password="$(jq -er .password "$auth")"
+terraform -chdir="$zone" init -lockfile=readonly -backend-config="path=$state"
 ```
 
-5. Сверить все 10 адресов ресурсов в новом state. Прекратить применение из старого локального state. В окружении `dns-production` задать переменную `AWS_REGION` и секреты `DNS_STATE_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `REGRU_USERNAME`, `REGRU_PASSWORD`. Запретить доступ из других веток.
-6. Установить переменную репозитория `DNS_DEPLOY_ENABLED=true`. Вручную запустить первый workflow из защищённой master на неизменной конфигурации и проверить пустой план. После этого деплой из master запускают изменения в `terraform/samaracb.ru/`, общем модуле `terraform/modules/dns-zone/` или самом workflow деплоя. Удаления ресурсов и замены заблокированы. При ошибке отключить DNS_DEPLOY_ENABLED и сверить состояние.
+1. Получить записи через `zone/get_resource_records`. Проверить ответ для `samaracb.ru`. При посторонней записи или конфликте остановиться и сверить значения. Не очищать зону.
+2. Импортировать совпадающие наборы, отсутствующие в state. Например, для MX корня выполнить `terraform -chdir="$zone" import 'module.dns.regru_dns_mx_record.this["@"]' 'samaracb.ru/@'`. Сверить полный план. При первом переносе допустимы только добавления, в том числе внутри существующих наборов.
+3. Из-за [ошибки массового создания](https://github.com/sport24ru/terraform-provider-regru/issues/2) при первоначальном заполнении создавать недостающие наборы по одному отдельными процессами. Для каждого выполнить `terraform -chdir="$zone" plan -parallelism=1 -target="$address" -out="$state.tfplan"` и после проверки `terraform -chdir="$zone" apply -parallelism=1 "$state.tfplan"`. В переменной `address` передавать полный адрес ресурса из плана. При сбое сначала перечитать записи и импортировать уже созданные.
+4. Сверить записи через API. Если TTL отличаются от `records.json`, отдельно вызвать [zone/update_soa](https://www.reg.ru/reseller/api2doc#zone_update_soa) для этой зоны с `ttl=600` и `minimum_ttl=300`. Проверить результат для домена. В версии 1.0.2 провайдера нет управления TTL. Повторять вызов только при изменении этих параметров.
 
-Скрипт не публикует планы и состояние в артефактах Actions. Публичный репозиторий не содержит реквизитов облака, персональных IP и данных учётной записи.
+## Проверка после публикации
+
+```bash
+terraform -chdir="$zone" state list
+terraform -chdir="$zone" plan -parallelism=1 -detailed-exitcode
+unset TF_VAR_regru_username TF_VAR_regru_password
+.venv/bin/python "$zone/scripts/verify.py" regru
+dig @a.dns.ripn.net samaracb.ru NS +norecurse
+for resolver in 1.1.1.1 8.8.8.8; do dig @"$resolver" samaracb.ru NS +short; done
+```
+
+При сбое сначала восстановить записи на REG.RU. Для возврата служат `ns1.timeweb.ru`, `ns2.timeweb.ru`, `ns3.timeweb.org`, `ns4.timeweb.org`.
+
+## Автодеплой после приёмки
+
+[Workflow](../.github/workflows/terraform-deploy.yml) отключён до готовности закрытого хранилища и изолированного Linux runner с постоянным IP, Python, jq и AWS CLI. Доступ runner ограничить доверенным workflow. Публичные PR проверяются на GitHub-hosted runners без секретов.
+
+1. После приёмки установить переменную репозитория `DNS_MIGRATED=true`. Она отключит сверку последующих изменений с историческим снимком.
+2. Подготовить закрытый S3 bucket с запретом публичного доступа, шифрованием, версиями и блокировкой. Остановить локальные применения и сохранить резервную копию state. В рабочем каталоге, где инициализирован локальный backend, скопировать `s3.tf.example` в `backend_override.tf` и выполнить `terraform init -migrate-state -lockfile=readonly -backend-config="bucket=$DNS_STATE_BUCKET" -backend-config="region=$AWS_REGION"`. Сверить state и пустой план. Не применять старую локальную копию.
+3. В окружении `dns-production` с доступом только из защищённой `master` задать переменную `AWS_REGION` и секреты `DNS_STATE_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `REGRU_USERNAME`, `REGRU_PASSWORD`. Ограничить права хранилища чтением статуса версий и списка нужного префикса, чтением и записью state и управлением его блокировкой.
+4. Указать метку runner в переменной репозитория `DNS_RUNNER`, установить `DNS_DEPLOY_ENABLED=true`. Сначала выполнить ручной запуск из master с пустым планом. Далее изменения зоны, её модуля или workflow в master запускают деплой. Удаления и замены ресурсов заблокированы. Пока используется провайдер 1.0.2, за один деплой можно создать только один новый набор записей.

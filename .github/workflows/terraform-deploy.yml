@@ -35,25 +35,34 @@ jobs:
         with:
           terraform_version: 1.17.3
           terraform_wrapper: false
-      - name: Check isolated plan
-        run: python3 scripts/zone.py check
-      - name: Apply from protected master with a locked remote state
+      - name: Apply the reviewed zone using the existing S3 state
         env:
-          DNS_DEPLOY_ENABLED: ${{ vars.DNS_DEPLOY_ENABLED }}
           DNS_STATE_BUCKET: ${{ secrets.DNS_STATE_BUCKET }}
           AWS_REGION: ${{ vars.AWS_REGION }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          REGRU_USERNAME: ${{ secrets.REGRU_USERNAME }}
-          REGRU_PASSWORD: ${{ secrets.REGRU_PASSWORD }}
-          DNS_UPDATE_SOA: 'true'
+          TF_VAR_regru_username: ${{ secrets.REGRU_USERNAME }}
+          TF_VAR_regru_password: ${{ secrets.REGRU_PASSWORD }}
         run: |
           set -euo pipefail
           umask 077
-          : "${DNS_STATE_BUCKET:?}" "${AWS_REGION:?}" "${REGRU_USERNAME:?}" "${REGRU_PASSWORD:?}"
+          unset TF_LOG TF_LOG_CORE TF_LOG_PROVIDER TF_LOG_PATH
+          : "${DNS_STATE_BUCKET:?}" "${AWS_REGION:?}" "${TF_VAR_regru_username:?}" "${TF_VAR_regru_password:?}"
           test "$(aws s3api get-bucket-versioning --bucket "$DNS_STATE_BUCKET" --query Status --output text)" = Enabled
           cp s3.tf.example backend_override.tf
-          python3 scripts/zone.py deploy
+          terraform init -input=false -lockfile=readonly \
+            -backend-config="bucket=$DNS_STATE_BUCKET" -backend-config="region=$AWS_REGION"
+          terraform state list | grep '^module\.dns\.regru_dns_' > /dev/null
+          plan="$RUNNER_TEMP/dns.tfplan"
+          trap 'rm -f "$plan"' EXIT
+          terraform plan -input=false -parallelism=1 -lock-timeout=60s -out="$plan"
+          # sport24ru/regru#2: a second create can read a stale zone within one apply.
+          terraform show -json "$plan" | jq -e '
+            [.resource_changes[].change.actions[]] |
+            if index("delete") then error("Deletion or replacement requires manual review")
+            elif (map(select(. == "create")) | length) > 1 then error("Add one RRset per deployment")
+            else true end'
+          terraform apply -input=false -parallelism=1 -lock-timeout=60s "$plan"
       - name: Check published records and TTL on both nameservers
         run: |
           python3 -m venv "$RUNNER_TEMP/verify"

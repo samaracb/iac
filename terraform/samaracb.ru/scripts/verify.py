@@ -1,72 +1,74 @@
-#!/usr/bin/env python3
-"""Compare the BIND baseline or authoritative servers with the managed RRsets."""
+"""Compare the Terraform input with a BIND snapshot or the authoritative DNS servers."""
 import argparse
+import json
 import socket
-import sys
+from pathlib import Path
 
 import dns.flags
 import dns.message
 import dns.query
-import dns.rcode
-import dns.rdatatype
+import dns.rdataset
 import dns.zone
 
-from zone import CONFIG, ROOT, ZONE, flatten, require
-
+WORK = Path(__file__).resolve().parents[1]
+ZONE = WORK.name + "."
+CONFIG = json.loads((WORK / "records.json").read_text())
 SERVERS = {
     "timeweb": ("ns1.timeweb.ru", "ns2.timeweb.ru", "ns3.timeweb.org", "ns4.timeweb.org"),
     "regru": ("ns1.reg.ru", "ns2.reg.ru"),
 }
 
 
-def values(name, kind, rrset):
-    require(rrset.ttl == CONFIG["ttl"], f"{name} {kind}: TTL {rrset.ttl}")
-    for rr in rrset:
-        if kind == "MX":
-            yield name, kind, rr.preference, rr.exchange.to_text().rstrip(".")
-        elif kind == "TXT":
-            yield name, kind, 0, b"".join(rr.strings).decode()
-        else:
-            yield name, kind, 0, rr.address
+def expected_sets():
+    for kind, names in CONFIG["sets"].items():
+        for name, items in names.items():
+            owner = ZONE if name == "@" else f"{name}.{ZONE}"
+            if kind == "MX":
+                items = [f"{mx['priority']} {host.rstrip('.')}." for mx in items for host in mx["servers"]]
+            elif kind == "TXT":
+                items = [json.dumps(text, ensure_ascii=False) for text in items]
+            yield (owner, kind), dns.rdataset.from_text("IN", kind, CONFIG["ttl"], *items)
 
 
-def baseline():
-    path = ROOT / "snapshots/dns/samaracb.ru-2026-12-20.zone"
-    snapshot = dns.zone.from_file(str(path), origin=ZONE + ".", check_origin=False)
-    return {record for n, data in snapshot.iterate_rdatasets()
-            for record in values(n.to_text(), dns.rdatatype.to_text(data.rdtype), data)}
+def query(ip, owner, kind):
+    q = dns.message.make_query(owner, kind)
+    q.flags &= ~dns.flags.RD
+    r, _ = dns.query.udp_with_fallback(q, ip, timeout=6)
+    if not r.flags & dns.flags.AA or r.rcode() != dns.rcode.NOERROR:
+        raise SystemExit(f"{ip} {owner} {kind}: нет авторитетного ответа, {dns.rcode.to_text(r.rcode())}")
+    return r.find_rrset(r.answer, q.question[0].name, dns.rdataclass.IN, dns.rdatatype.from_text(kind))
 
 
-def lookup(server, expected):
-    address = socket.gethostbyname(server)
-
-    def query(name, kind):
-        owner = ZONE + "." if name == "@" else f"{name}.{ZONE}."
-        q = dns.message.make_query(owner, kind)
-        q.flags &= ~dns.flags.RD
-        r, _ = dns.query.udp_with_fallback(q, address, timeout=6)
-        require(r.rcode() == dns.rcode.NOERROR and r.flags & dns.flags.AA,
-                f"{server} {owner} {kind}: {dns.rcode.to_text(r.rcode())}, требуется AA")
-        return r.find_rrset(r.answer, q.question[0].name, dns.rdataclass.IN, dns.rdatatype.from_text(kind))
-
-    soa = query("@", "SOA")[0]
-    require(soa.minimum == CONFIG["minimum_ttl"], f"{server}: SOA minimum {soa.minimum}")
-    return {record for name, kind in sorted({row[:2] for row in expected})
-            for record in values(name, kind, query(name, kind))}
+def contents(rrset):
+    # A single TXT record can consist of several DNS character strings.
+    if rrset.rdtype == dns.rdatatype.TXT:
+        return {b"".join(rr.strings) for rr in rrset}
+    return set(rrset)
 
 
-def check(source):
-    expected = flatten(CONFIG["sets"])
-    for server in SERVERS.get(source, ("snapshot",)):
-        actual = baseline() if server == "snapshot" else lookup(server, expected)
-        require(actual == expected, f"{server}: расхождения {sorted(actual ^ expected)}")
-        print(f"{server}: совпало {len(actual)} записей, TTL {CONFIG['ttl']}")
+def verify(source):
+    expected = dict(expected_sets())
+    if source == "snapshot":
+        path = WORK.parents[1] / "snapshots/dns/samaracb.ru-2026-12-20.zone"
+        zone = dns.zone.from_file(str(path), origin=ZONE, relativize=False, check_origin=False)
+        actual = {(str(n), data.rdtype.name): data for n, data in zone.iterate_rdatasets()}
+        if actual.keys() != expected.keys():
+            raise SystemExit(f"Расхождения со снимком: {actual.keys() ^ expected.keys()}")
+    else:
+        ip = socket.gethostbyname(source)
+        soa = query(ip, ZONE, "SOA")
+        if min(soa.ttl, soa[0].minimum) != CONFIG["minimum_ttl"]:
+            raise SystemExit(f"{source}: отличается TTL отрицательных ответов")
+        actual = {key: query(ip, *key) for key in expected}
+    for key, wanted in expected.items():
+        found = actual[key]
+        if found.ttl != wanted.ttl or contents(found) != contents(wanted):
+            raise SystemExit(f"{source} {key}: ожидалось {wanted}, получено {found}")
+    print(f"{source}: совпало {sum(map(len, expected.values()))} записей, TTL {CONFIG['ttl']}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", choices=["snapshot", *SERVERS])
-    try:
-        check(parser.parse_args().source)
-    except (RuntimeError, OSError, KeyError, dns.exception.DNSException) as exc:
-        sys.exit(str(exc))
+    for server in SERVERS.get(parser.parse_args().source, ("snapshot",)):
+        verify(server)
