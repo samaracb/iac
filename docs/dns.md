@@ -1,5 +1,7 @@
 # Перенос samaracb.ru в REG.RU
 
+Для повседневных изменений используйте [инструкцию для ноутбука](../README.md#изменение-зоны-с-ноутбука). Повторять первичное заполнение не нужно.
+
 ## Когда перенос завершён
 
 - Родительская зона `.ru` делегирует домен на `ns1.reg.ru` и `ns2.reg.ru`. Нет DS, не соответствующей новой зоне.
@@ -25,34 +27,23 @@ dig @a.dns.ripn.net samaracb.ru DS +norecurse
 
 ## Первичное заполнение
 
-Использовать проверенную конфигурацию. Владелец вручную назначает оба NS REG.RU. Дождаться успешного [zone/nop](https://www.reg.ru/reseller/api2doc#zone_nop) именно для домена. До смены NS возможен ответ `DOMAIN_IS_NOT_USE_REGRU_NSS` даже при верхнеуровневом `success`.
+Использовать проверенную конфигурацию. По согласованию с владельцем назначить оба NS REG.RU через кабинет или [domain/update_nss](https://www.reg.ru/reseller/api2doc#domain_update_nss). Дождаться успешного [zone/nop](https://www.reg.ru/reseller/api2doc#zone_nop) именно для домена. До смены NS возможен ответ `DOMAIN_IS_NOT_USE_REGRU_NSS` даже при верхнеуровневом `success`.
 
 В [настройках API](https://www.reg.ru/user/account/settings/api/) требуется разрешённый исходящий IP и отдельный пароль. Локальный JSON с полями `username` и `password` хранить вне Git с режимом 0600. Не включать трассировку — [провайдер](https://github.com/sport24ru/terraform-provider-regru/blob/v1.0.2/client/client.go) пишет параметры запросов в DEBUG.
 
-```bash
-set +x
-umask 077
-unset TF_LOG TF_LOG_CORE TF_LOG_PROVIDER TF_LOG_PATH
-zone=terraform/samaracb.ru
-auth="$HOME/.config/samaracb/regru.json"
-state="$HOME/.local/state/samaracb/samaracb.ru.tfstate"
-mkdir -p "$(dirname "$state")"
-export TF_VAR_regru_username="$(jq -er .username "$auth")"
-export TF_VAR_regru_password="$(jq -er .password "$auth")"
-terraform -chdir="$zone" init -lockfile=readonly -backend-config="path=$state"
-```
+При переносе использовали те же переменные и локальный backend, что и в [README](../README.md#изменение-зоны-с-ноутбука). Каталог state создали заранее с правами 0700. Сам state впервые появился при импорте.
 
 1. Получить записи через `zone/get_resource_records`. Проверить ответ для `samaracb.ru`. При посторонней записи или конфликте остановиться и сверить значения. Не очищать зону.
-2. Импортировать совпадающие наборы, отсутствующие в state. Например, для MX корня выполнить `terraform -chdir="$zone" import 'module.dns.regru_dns_mx_record.this["@"]' 'samaracb.ru/@'`. Сверить полный план. При первом переносе допустимы только добавления, в том числе внутри существующих наборов.
+2. Импортировать существующие наборы, отсутствующие в state. Например, для A корня выполнить `terraform -chdir="$zone" import 'module.dns.regru_dns_a_record.this["@"]' 'samaracb.ru/@'`. Сохранить резервную копию state и сверить полный план. При переносе в REG.RU уже были две устаревшие A-записи для корня и `www`. Обе импортировали и обновили до адреса из снимка Timeweb. Остальные восемь наборов создали.
 3. Из-за [ошибки массового создания](https://github.com/sport24ru/terraform-provider-regru/issues/2) при первоначальном заполнении создавать недостающие наборы по одному отдельными процессами. Для каждого выполнить `terraform -chdir="$zone" plan -parallelism=1 -target="$address" -out="$state.tfplan"` и после проверки `terraform -chdir="$zone" apply -parallelism=1 "$state.tfplan"`. В переменной `address` передавать полный адрес ресурса из плана. При сбое сначала перечитать записи и импортировать уже созданные.
 4. Сверить записи через API. Если TTL отличаются от `records.json`, отдельно вызвать [zone/update_soa](https://www.reg.ru/reseller/api2doc#zone_update_soa) для этой зоны с `ttl=600` и `minimum_ttl=300`. Проверить результат для домена. В версии 1.0.2 провайдера нет управления TTL. Повторять вызов только при изменении этих параметров.
 
 ## Проверка после публикации
 
+Повторить локальный план с `-detailed-exitcode`. Код 0 означает отсутствие изменений. Для проверки DNS реквизиты REG.API не нужны. При первом запуске подготовить окружение Python из раздела «До переключения».
+
 ```bash
-terraform -chdir="$zone" state list
-terraform -chdir="$zone" plan -parallelism=1 -detailed-exitcode
-unset TF_VAR_regru_username TF_VAR_regru_password
+zone=terraform/samaracb.ru
 .venv/bin/python "$zone/scripts/verify.py" regru
 dig @a.dns.ripn.net samaracb.ru NS +norecurse
 for resolver in 1.1.1.1 8.8.8.8; do dig @"$resolver" samaracb.ru NS +short; done

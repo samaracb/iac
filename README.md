@@ -9,6 +9,32 @@
 - [Перенос, настройка TTL и критерии приёмки](docs/dns.md)
 - [Исходный снимок Timeweb](snapshots/dns/samaracb.ru-2026-12-20.zone)
 
+### Изменение зоны с ноутбука
+
+Измените [records.json](terraform/samaracb.ru/records.json) через PR. После слияния обновите локальную `master`. GitHub Actions проверяет изменения, автодеплой отключён. Для REG.API нужен разрешённый внешний IP. Пароль и рабочий state остаются на ноутбуке вне Git.
+
+Запустите из корня репозитория в Bash. Команды проверяют наличие рабочего state и показывают план. Если state потерян, восстановите его из резервной копии до применения.
+
+```bash
+(
+  set +x
+  set -eu
+  umask 077
+  unset TF_LOG TF_LOG_CORE TF_LOG_PROVIDER TF_LOG_PATH
+  zone=terraform/samaracb.ru
+  auth="$HOME/.config/samaracb/regru.json"
+  state="$HOME/.local/state/samaracb/samaracb.ru.tfstate"
+  test -s "$state"
+  TF_VAR_regru_username="$(jq -er .username "$auth")"
+  TF_VAR_regru_password="$(jq -er .password "$auth")"
+  export TF_VAR_regru_username TF_VAR_regru_password
+  terraform -chdir="$zone" init -input=false -lockfile=readonly -backend-config="path=$state"
+  terraform -chdir="$zone" plan -parallelism=1
+)
+```
+
+Для применения замените `plan` на `apply` в последней команде и проверьте план перед подтверждением. За один запуск создавайте максимум один **новый набор** записей из-за [ошибки провайдера](https://github.com/sport24ru/terraform-provider-regru/issues/2). TTL задаётся отдельно через REG.API. После публикации повторите план и [сверьте ответы обоих NS](docs/dns.md#проверка-после-публикации).
+
 ### Проверка без доступа к REG.RU
 
 В чистой копии репозитория запустите Terraform 1.17.3 из корня проекта. Проверка использует пустой локальный state и фиктивные реквизиты.
@@ -22,4 +48,4 @@ TF_VAR_regru_username=offline TF_VAR_regru_password=offline \
   terraform -chdir="$zone" plan -input=false -refresh=false
 ```
 
-PR в `master` требует успешных проверок `terraform` и `secrets`. До завершения переноса CI сравнивает наборы записей с исходным снимком. Python используется только для независимой сверки DNS. Автодеплой включается отдельно после приёмки.
+PR в `master` требует успешных проверок `terraform` и `secrets`. Python используется только для независимой сверки DNS.
