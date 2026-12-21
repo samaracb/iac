@@ -50,3 +50,25 @@ TF_VAR_regru_username=offline TF_VAR_regru_password=offline \
 ```
 
 PR в `master` требует успешных проверок `terraform` и `secrets`. Python используется только для независимой сверки DNS.
+
+## Страница для поддоменов
+
+Запись `*.samaracb.ru` направляет свободные имена на EdgeRunner. Явные записи, включая `www`, сохраняют свои адреса. [Приложение](flux/landing/) обслуживает поддомены вида `имя.samaracb.ru` по HTTP и HTTPS без перенаправления. Сертификат покрывает один уровень. Более приоритетные маршруты Traefik могут обслуживать отдельные имена.
+
+Проверка сборки — `kubectl kustomize flux/landing`. После слияния укажите проверенный SHA в источнике Flux на EdgeRunner. Содержимое страницы хранится в [index.html](flux/landing/index.html). Исходный снимок Timeweb содержит 12 записей. Проверка REG.RU дополнительно учитывает новые записи из Terraform.
+
+### Сертификат
+
+На ноутбуке [lego](https://go-acme.github.io/lego/dns/regru/) 5.10.3 проверяет домен через DNS-01. Для временного TXT используется локальный пароль REG.API. В кластер передаются только сертификат и его закрытый ключ в Secret `samaracb-wildcard-tls` пространства `samaracb-landing`. Файлы ключей и учётной записи остаются вне Git.
+
+Для установки проверенной версии [скрипта и таймера](tls/) нужны работающий доступ к EdgeRunner через kubectl, jq и бинарный файл lego в закрытом каталоге `$HOME/.local/share/samaracb/lego/`. Первый выпуск регистрирует учётную запись в Let's Encrypt с принятием [условий центра сертификации](https://letsencrypt.org/repository/).
+
+```bash
+install -m 700 tls/renew.sh "$HOME/.local/share/samaracb/lego/renew.sh"
+install -Dm 644 -t "$HOME/.config/systemd/user" tls/samaracb-tls.{service,timer}
+systemctl --user daemon-reload
+systemctl --user start samaracb-tls.service
+systemctl --user enable --now samaracb-tls.timer
+```
+
+Таймер запускается ежедневно и наверстывает пропущенный запуск при входе пользователя. Для продления ноутбук должен периодически выходить в сеть с разрешённого IP и иметь доступ к кластеру. Проверка — `systemctl --user status samaracb-tls.service samaracb-tls.timer`.
