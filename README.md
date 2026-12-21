@@ -21,6 +21,7 @@
   set -eu
   umask 077
   unset TF_LOG TF_LOG_CORE TF_LOG_PROVIDER TF_LOG_PATH
+  export TF_WORKSPACE=default
   zone=terraform/samaracb.ru
   auth="$HOME/.config/samaracb/regru.json"
   state="$HOME/.local/state/samaracb/samaracb.ru.tfstate"
