@@ -1,0 +1,9 @@
+[Unit]
+Description=Renew and deliver the samaracb.ru wildcard certificate
+
+[Service]
+Type=oneshot
+UMask=0077
+NoNewPrivileges=true
+ExecStart=%h/.local/share/samaracb/lego/renew.sh
+TimeoutStartSec=45min

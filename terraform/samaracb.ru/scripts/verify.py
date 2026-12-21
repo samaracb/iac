@@ -48,13 +48,15 @@ def contents(rrset):
 
 def verify(source):
     expected = dict(expected_sets())
-    if source == "snapshot":
+    if source == "snapshot" or source in SERVERS["timeweb"]:
         path = WORK.parents[1] / "snapshots/dns/samaracb.ru-2026-12-20.zone"
         zone = dns.zone.from_file(str(path), origin=ZONE, relativize=False, check_origin=False)
         actual = {(str(n), data.rdtype.name): data for n, data in zone.iterate_rdatasets()}
-        if actual.keys() != expected.keys():
-            raise SystemExit(f"Расхождения со снимком: {actual.keys() ^ expected.keys()}")
-    else:
+        if missing := actual.keys() - expected.keys():
+            raise SystemExit(f"Отсутствуют наборы из снимка: {missing}")
+        # Additions since the migration belong only to the live zone.
+        expected = {key: expected[key] for key in actual}
+    if source != "snapshot":
         ip = socket.gethostbyname(source)
         soa = query(ip, ZONE, "SOA")
         if min(soa.ttl, soa[0].minimum) != CONFIG["minimum_ttl"]:
