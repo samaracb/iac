@@ -35,6 +35,10 @@ jobs:
         with:
           terraform_version: 1.17.3
           terraform_wrapper: false
+      - name: Install pinned REG.RU provider
+        run: |
+          config=$(scripts/install-provider.sh)
+          echo "TF_CLI_CONFIG_FILE=$config" >> "$GITHUB_ENV"
       - name: Apply the reviewed zone using the existing S3 state
         env:
           DNS_STATE_BUCKET: ${{ secrets.DNS_STATE_BUCKET }}
@@ -56,11 +60,9 @@ jobs:
           plan="$RUNNER_TEMP/dns.tfplan"
           trap 'rm -f "$plan"' EXIT
           terraform plan -input=false -parallelism=1 -lock-timeout=60s -out="$plan"
-          # sport24ru/regru#2: a second create can read a stale zone within one apply.
           terraform show -json "$plan" | jq -e '
             [.resource_changes[].change.actions[]] |
             if index("delete") then error("Deletion or replacement requires manual review")
-            elif (map(select(. == "create")) | length) > 1 then error("Add one RRset per deployment")
             else true end'
           terraform apply -input=false -parallelism=1 -lock-timeout=60s "$plan"
       - name: Check published records and TTL on both nameservers

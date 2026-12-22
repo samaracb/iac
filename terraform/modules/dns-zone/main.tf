@@ -1,8 +1,8 @@
 terraform {
   required_providers {
     regru = {
-      source  = "sport24ru/regru"
-      version = "= 1.0.2"
+      source  = "samaracb/regru"
+      version = "= 1.0.3"
     }
   }
 }

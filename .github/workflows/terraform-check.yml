@@ -24,6 +24,10 @@ jobs:
         with:
           terraform_version: 1.17.3
           terraform_wrapper: false
+      - name: Install pinned REG.RU provider
+        run: |
+          config=$(scripts/install-provider.sh)
+          echo "TF_CLI_CONFIG_FILE=$config" >> "$GITHUB_ENV"
       - run: terraform fmt -check -recursive . ../modules/dns-zone
       - run: terraform init -input=false -lockfile=readonly
       - run: terraform validate
