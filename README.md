@@ -58,26 +58,10 @@ TF_VAR_regru_username=offline TF_VAR_regru_password=offline \
 
 PR в `master` требует успешных проверок `terraform` и `secrets`. Python используется только для независимой сверки DNS.
 
-## Страница для поддоменов
+## Адреса и сертификаты EdgeRunner
 
-Запись `*.samaracb.ru` направляет свободные имена на EdgeRunner. Явные записи, включая `www`, сохраняют свои адреса. [Приложение](flux/landing/) обслуживает поддомены вида `имя.samaracb.ru` по HTTP и HTTPS без перенаправления. Сертификат покрывает один уровень. Более приоритетные маршруты Traefik могут обслуживать отдельные имена.
+Опрос `go`, приёмник `sdr`, туннель `sdr-link` и панель `grafana-sdr` имеют собственные записи A. Общей записи для свободных имён основной зоны нет. [Конфигурация Flux](flux/landing/) сохраняет пространство имён `samaracb-landing` для шлюза SDR. Перед обновлением закреплённой ревизии проверьте, что `kubectl kustomize flux/landing` собирает только это пространство имён.
 
-Проверка сборки — `kubectl kustomize flux/landing`. После слияния укажите проверенный SHA в источнике Flux на EdgeRunner. Содержимое страницы хранится в [index.html](flux/landing/index.html). Исходный снимок Timeweb содержит 12 записей. Проверка REG.RU дополнительно учитывает новые записи из Terraform.
+Для тестовых приложений действует запись A `*.dev.samaracb.ru`. Для нового приложения добавьте через Flux маршрут с точным именем и отдельный `Certificate` в пространстве имён приложения. Укажите это имя в `dnsNames`, задайте `issuerRef.kind: ClusterIssuer` и `issuerRef.name: letsencrypt-prod`. В маршруте используйте Secret из `spec.secretName`. Например, для `go.dev.samaracb.ru` это `go-dev-samaracb-tls` в `callsigns-dev`.
 
-### Сертификат
-
-На ноутбуке [lego](https://go-acme.github.io/lego/dns/regru/) 5.10.3 проверяет домен через DNS-01. Для временного TXT используется локальный пароль REG.API. В кластер передаются только сертификат и его закрытый ключ в Secret `samaracb-wildcard-tls` пространства `samaracb-landing`. Файлы ключей и учётной записи остаются вне Git.
-
-По [данным REG.RU](https://help.reg.ru/support/dns-servery-i-nastroyka-zony/dopolnitelnyye-vozmozhnosti/premium-dns), без Premium DNS обновление зоны занимает не менее часа. При продлении `lego` проверяет публикацию TXT каждые 15 секунд и ждёт до 2 часов. Служба systemd отводит на весь запуск 2 часа 30 минут, включая выпуск и доставку сертификата в кластер.
-
-Для установки проверенной версии [скрипта и таймера](tls/) нужны работающий доступ к EdgeRunner через kubectl, jq и бинарный файл lego в закрытом каталоге `$HOME/.local/share/samaracb/lego/`. Первый выпуск регистрирует учётную запись в Let's Encrypt с принятием [условий центра сертификации](https://letsencrypt.org/repository/).
-
-```bash
-install -m 700 tls/renew.sh "$HOME/.local/share/samaracb/lego/renew.sh"
-install -Dm 644 -t "$HOME/.config/systemd/user" tls/samaracb-tls.{service,timer}
-systemctl --user daemon-reload
-systemctl --user start samaracb-tls.service
-systemctl --user enable --now samaracb-tls.timer
-```
-
-Таймер запускается ежедневно и наверстывает пропущенный запуск при входе пользователя. Для продления ноутбук должен периодически выходить в сеть с разрешённого IP и иметь доступ к кластеру. Проверка — `systemctl --user status samaracb-tls.service samaracb-tls.timer`.
+cert-manager выпускает и продлевает сертификаты в кластере. Оставьте доступным путь `/.well-known/acme-challenge/` на порту 80 для HTTP-01. После выдачи проверьте Ready и `status.renewalTime`, затем сертификат по имени сервера и ответ приложения снаружи. Незанятые имена Dev получают стандартный ответ Traefik. У самого `dev.samaracb.ru` адреса нет.
