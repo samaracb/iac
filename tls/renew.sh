@@ -11,7 +11,7 @@ export KUBECONFIG="$HOME/.kube/edge-runner.yaml"
 (
   REGRU_USERNAME=$(jq -er .username "$auth")
   REGRU_PASSWORD=$(jq -er .password "$auth")
-  export REGRU_USERNAME REGRU_PASSWORD REGRU_PROPAGATION_TIMEOUT=1200 REGRU_POLLING_INTERVAL=15
+  export REGRU_USERNAME REGRU_PASSWORD REGRU_PROPAGATION_TIMEOUT=7200 REGRU_POLLING_INTERVAL=15
   "$dir/lego" run --server letsencrypt --accept-tos --account-id samaracb \
     --path "$dir" --cert.name wildcard --domains '*.samaracb.ru' --dns regru
 )

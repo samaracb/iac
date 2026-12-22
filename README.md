@@ -61,6 +61,8 @@ PR в `master` требует успешных проверок `terraform` и `
 
 На ноутбуке [lego](https://go-acme.github.io/lego/dns/regru/) 5.10.3 проверяет домен через DNS-01. Для временного TXT используется локальный пароль REG.API. В кластер передаются только сертификат и его закрытый ключ в Secret `samaracb-wildcard-tls` пространства `samaracb-landing`. Файлы ключей и учётной записи остаются вне Git.
 
+По [данным REG.RU](https://help.reg.ru/support/dns-servery-i-nastroyka-zony/dopolnitelnyye-vozmozhnosti/premium-dns), без Premium DNS обновление зоны занимает не менее часа. При продлении `lego` проверяет публикацию TXT каждые 15 секунд и ждёт до 2 часов. Служба systemd отводит на весь запуск 2 часа 30 минут, включая выпуск и доставку сертификата в кластер.
+
 Для установки проверенной версии [скрипта и таймера](tls/) нужны работающий доступ к EdgeRunner через kubectl, jq и бинарный файл lego в закрытом каталоге `$HOME/.local/share/samaracb/lego/`. Первый выпуск регистрирует учётную запись в Let's Encrypt с принятием [условий центра сертификации](https://letsencrypt.org/repository/).
 
 ```bash
