@@ -3,10 +3,3 @@ kind: Kustomization
 namespace: samaracb-landing
 resources:
   - namespace.yaml
-  - server.yaml
-  - ingress.yaml
-configMapGenerator:
-  - name: landing
-    files:
-      - index.html
-      - default.conf
