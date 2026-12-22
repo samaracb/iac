@@ -59,9 +59,6 @@ def verify(source):
         path = WORK.parents[1] / "snapshots/dns/samaracb.ru-2026-12-20.zone"
         zone = dns.zone.from_file(str(path), origin=ZONE, relativize=False, check_origin=False)
         actual = {(str(n), data.rdtype.name): data for n, data in zone.iterate_rdatasets()}
-        # Only the retired apex wildcard may be absent from the original sets.
-        if wildcard not in expected:
-            actual.pop(wildcard, None)
         if missing := actual.keys() - expected.keys():
             raise SystemExit(f"Отсутствуют наборы из снимка: {missing}")
         # Additions since the migration belong only to the live zone.
