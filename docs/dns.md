@@ -46,9 +46,13 @@ dig @a.dns.ripn.net samaracb.ru DS +norecurse
 
 ```bash
 test "$(jq -r '.backend.config.path' "$zone/.terraform/terraform.tfstate")" = "$state"
-terraform -chdir="$zone" state list
-terraform -chdir="$zone" state replace-provider registry.terraform.io/sport24ru/regru registry.terraform.io/samaracb/regru
+dir=$(mktemp -d)
+terraform -chdir="$dir" state list -state="$state"
+terraform -chdir="$dir" state replace-provider -state="$state" registry.terraform.io/sport24ru/regru registry.terraform.io/samaracb/regru
+rmdir "$dir"
 ```
+
+Пустой каталог нужен только на время замены. В нём Terraform работает с явно указанным локальным state без загрузки модулей проекта и одновременного поиска старого и нового провайдеров. Команда сохраняет резервную копию рядом с исходным файлом.
 
 Сверьте перечень и ID с копией. Выполните `init` с локальным зеркалом и `-lockfile=readonly`. Для прежних записей полный план с `-detailed-exitcode` должен вернуть 0. При расхождениях выясните причину до применения. Поставляемая сборка предназначена для Linux x86_64. При обновлении провайдера проверьте исходники и сборку, обновите версию и SHA-256 в установщике, версии обоих модулей и файл зависимостей через `terraform providers lock -fs-mirror=.terraform/mirror -platform=linux_amd64` из каталога зоны.
 
