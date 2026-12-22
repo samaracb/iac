@@ -6,4 +6,4 @@ Type=oneshot
 UMask=0077
 NoNewPrivileges=true
 ExecStart=%h/.local/share/samaracb/lego/renew.sh
-TimeoutStartSec=45min
+TimeoutStartSec=2h 30min
