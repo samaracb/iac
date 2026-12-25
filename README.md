@@ -11,7 +11,7 @@
 
 ### Изменение зоны с ноутбука
 
-Измените [records.json](terraform/samaracb.ru/records.json) через PR. После слияния обновите локальную `master`. GitHub Actions проверяет изменения, автодеплой отключён. Для REG.API нужен разрешённый внешний IP. Пароль и рабочий state остаются на ноутбуке вне Git.
+Измените [records.json](terraform/samaracb.ru/records.json). Применяйте записи из актуальной проверенной `master` с действующим локальным state. Перед ручным применением убедитесь, что [автодеплой](docs/dns.md#автодеплой-после-приёмки) отключён и state не перенесён в S3. Для REG.API нужен разрешённый внешний IP. Пароль и рабочий state остаются на ноутбуке вне Git.
 
 Запустите из корня репозитория в Bash на Linux x86_64 с curl, jq и sha256sum. При первом запуске после смены провайдера выполните [перенос привязки](docs/dns.md#смена-провайдера). Скрипт проверяет архив по SHA-256 и создаёт зеркало в каталоге проекта. Команды проверяют наличие рабочего state и показывают план. Если state потерян, восстановите его из резервной копии до применения.
 
@@ -56,7 +56,7 @@ TF_VAR_regru_username=offline TF_VAR_regru_password=offline \
   terraform -chdir="$zone" plan -input=false -refresh=false
 ```
 
-PR в `master` требует успешных проверок `terraform` и `secrets`. Python используется только для независимой сверки DNS.
+Для `master` обязательны [проверки `terraform` и `secrets`](.github/workflows/terraform-check.yml). Python используется только для независимой сверки DNS.
 
 ## Адреса и сертификаты EdgeRunner
 
